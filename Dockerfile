@@ -20,7 +20,7 @@
 # Run on the build platform natively (not under QEMU emulation).
 # The output is platform-independent static assets (JS/HTML/CSS),
 # so there is no need to cross-compile this stage.
-FROM --platform=$BUILDPLATFORM node:22-slim AS frontend-builder
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS frontend-builder
 
 WORKDIR /app/web
 
@@ -56,12 +56,12 @@ RUN npm run build
 # Provides the correctly-architected node binary for the final image.
 # Unlike frontend-builder (pinned to BUILDPLATFORM), this stage pulls
 # the node image matching each target platform (amd64 / arm64).
-FROM node:22-slim AS node-runtime
+FROM node:22-bookworm-slim AS node-runtime
 
 # ============================================
 # Stage 2: Python Base with Dependencies
 # ============================================
-FROM python:3.11-slim AS python-base
+FROM python:3.11-slim-bookworm AS python-base
 
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -87,7 +87,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
     libssl-dev \
     && rm -rf /var/lib/apt/lists/* \
-    && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
 
 # Add Rust to PATH
 ENV PATH="/root/.cargo/bin:${PATH}"
@@ -101,7 +101,7 @@ RUN pip install --upgrade pip && \
 # ============================================
 # Stage 3: Production Image
 # ============================================
-FROM python:3.11-slim AS production
+FROM python:3.11-slim-bookworm AS production
 
 # Labels
 LABEL maintainer="DeepTutor Team" \
@@ -213,9 +213,9 @@ command=/bin/bash /app/start-backend.sh
 directory=/app
 autostart=true
 autorestart=true
-stdout_logfile=/dev/fd/1
+stdout_logfile=/tmp/deeptutor-backend.out.log
 stdout_logfile_maxbytes=0
-stderr_logfile=/dev/fd/2
+stderr_logfile=/tmp/deeptutor-backend.err.log
 stderr_logfile_maxbytes=0
 environment=PYTHONPATH="/app",PYTHONUNBUFFERED="1"
 
@@ -225,9 +225,9 @@ directory=/app/web
 autostart=true
 autorestart=true
 startsecs=5
-stdout_logfile=/dev/fd/1
+stdout_logfile=/tmp/deeptutor-frontend.out.log
 stdout_logfile_maxbytes=0
-stderr_logfile=/dev/fd/2
+stderr_logfile=/tmp/deeptutor-frontend.err.log
 stderr_logfile_maxbytes=0
 environment=NODE_ENV="production"
 EOF
@@ -429,9 +429,9 @@ command=python -m uvicorn deeptutor.api.main:app --host 0.0.0.0 --port %(ENV_BAC
 directory=/app
 autostart=true
 autorestart=true
-stdout_logfile=/dev/fd/1
+stdout_logfile=/tmp/deeptutor-backend.out.log
 stdout_logfile_maxbytes=0
-stderr_logfile=/dev/fd/2
+stderr_logfile=/tmp/deeptutor-backend.err.log
 stderr_logfile_maxbytes=0
 environment=PYTHONPATH="/app",PYTHONUNBUFFERED="1"
 
@@ -441,9 +441,9 @@ directory=/app/web
 autostart=true
 autorestart=true
 startsecs=5
-stdout_logfile=/dev/fd/1
+stdout_logfile=/tmp/deeptutor-frontend.out.log
 stdout_logfile_maxbytes=0
-stderr_logfile=/dev/fd/2
+stderr_logfile=/tmp/deeptutor-frontend.err.log
 stderr_logfile_maxbytes=0
 environment=NODE_ENV="development"
 EOF
@@ -452,3 +452,7 @@ RUN sed -i 's/\r$//' /etc/supervisor/conf.d/deeptutor.conf
 
 # Development ports
 EXPOSE 8001 3782
+
+# Keep production as the default final image for builders that do not support
+# selecting an intermediate Dockerfile target.
+FROM production AS final

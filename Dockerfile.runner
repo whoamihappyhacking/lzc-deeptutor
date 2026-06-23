@@ -16,7 +16,7 @@
 # any heavy framework — keeping the attack surface and image size minimal.
 # ============================================
 
-FROM python:3.11-slim
+FROM python:3.11-slim-bookworm
 
 # ----- Common CLI + data tooling -------------------------------------------
 # A pragmatic toolbelt for the kinds of shell tasks the model runs (clone a
